@@ -174,4 +174,39 @@ class DataService {
       return 'Richiesta non inviata online: usa il pulsante email.';
     }
   }
+
+  Stream<List<Map<String, dynamic>>> membershipRequests() {
+    return _root.child('membershipRequests').onValue.map((event) {
+      final list = _asList(event.snapshot.value)
+          .where((e) => (e['status'] ?? 'pending') == 'pending')
+          .toList();
+      list.sort((a, b) => ((a['createdAt'] as num?) ?? 0)
+          .compareTo((b['createdAt'] as num?) ?? 0));
+      return list;
+    });
+  }
+
+  Future<String?> activateMembership({
+    required String requestId,
+    required String uid,
+    required String level,
+  }) async {
+    try {
+      final until = DateTime.now()
+          .add(const Duration(days: 365))
+          .millisecondsSinceEpoch;
+      await _root.child('users/$uid').update({
+        'membershipLevel': level,
+        'membershipSince': ServerValue.timestamp,
+        'membershipUntil': until,
+      });
+      await _root.child('membershipRequests/$requestId').update({
+        'status': 'active',
+        'activatedAt': ServerValue.timestamp,
+      });
+      return null;
+    } catch (_) {
+      return 'Attivazione non riuscita. Controlla connessione e permessi.';
+    }
+  }
 }

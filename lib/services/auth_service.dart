@@ -49,6 +49,38 @@ class AuthService extends ChangeNotifier {
   bool get isAdmin => isApproved && role == 'admin';
   bool get canApprove => isApproved && (role == 'admin' || role == 'approver');
 
+  String get roleLabel => isAdmin
+      ? 'Amministratore'
+      : canApprove
+          ? 'Socio approvatore'
+          : 'Socio approvato';
+  String get avatarColor => (_profile?['avatarColor'] as String?) ?? 'violet';
+  String get avatarSymbol => (_profile?['avatarSymbol'] as String?) ?? 'pawn';
+  String get membershipLevel =>
+      (_profile?['membershipLevel'] as String?) ?? '';
+  int get membershipUntil =>
+      ((_profile?['membershipUntil'] as num?) ?? 0).toInt();
+  int get approvedAt => ((_profile?['approvedAt'] as num?) ?? 0).toInt();
+
+  Future<String?> updateProfile({
+    required String nickname,
+    required String avatarColor,
+    required String avatarSymbol,
+  }) async {
+    if (_user == null) return 'Accedi prima.';
+    try {
+      await _usersRef.child(_user!.uid).update({
+        'nickname': nickname.trim(),
+        'avatarColor': avatarColor,
+        'avatarSymbol': avatarSymbol,
+      });
+      await setNickname(nickname);
+      return null;
+    } catch (_) {
+      return 'Profilo non salvato. Controlla la connessione.';
+    }
+  }
+
   String get nickname {
     final fromProfile = (_profile?['nickname'] as String?) ?? '';
     if (fromProfile.isNotEmpty) return fromProfile;

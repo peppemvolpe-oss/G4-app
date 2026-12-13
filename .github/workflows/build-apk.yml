@@ -95,7 +95,7 @@ jobs:
           cp build/app/outputs/flutter-apk/app-release.apk G4.apk
           SIZE=$(stat -c%s G4.apk)
           SHA=$(sha256sum G4.apk | awk '{print $1}')
-          NOTES="Aggiornamento dentro l'app e miglioramenti G4."
+          NOTES="Avatar, ruoli chiari e tessera digitale con QR."
           if gh release view "v$VERSION" > /dev/null 2>&1; then
             gh release upload "v$VERSION" G4.apk --clobber
           else

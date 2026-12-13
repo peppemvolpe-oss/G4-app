@@ -5,7 +5,7 @@ import '../services/auth_service.dart';
 import '../services/data_service.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
-import '../widgets/g4_logo.dart';
+import '../widgets/member_card.dart';
 import 'auth_screens.dart';
 
 class IdeasScreen extends StatefulWidget {
@@ -173,6 +173,57 @@ class _MembershipScreenState extends State<MembershipScreen> {
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
+        const SectionTitle('La tua tessera digitale',
+            subtitle: 'Mostra il QR in sede: contiene socio, ruolo e scadenza.'),
+        const DigitalMemberCard(),
+        const SizedBox(height: 18),
+        if (AuthService.instance.canApprove) ...[
+          const SectionTitle('Richieste tessera da attivare',
+              subtitle: 'Solo amministratore e soci approvatori.'),
+          StreamBuilder<List<Map<String, dynamic>>>(
+            stream: DataService.instance.membershipRequests(),
+            builder: (context, snapshot) {
+              final items = snapshot.data ?? [];
+              if (items.isEmpty) {
+                return const Padding(
+                  padding: EdgeInsets.only(bottom: 12),
+                  child: Text('Nessuna richiesta tessera in attesa.'),
+                );
+              }
+              return Column(
+                children: [
+                  for (final item in items)
+                    Card(
+                      child: ListTile(
+                        title: Text(
+                            '${item['name'] ?? 'Socio'} — ${item['level'] ?? ''}',
+                            style: const TextStyle(fontWeight: FontWeight.w900)),
+                        subtitle: Text(
+                            '${item['contact'] ?? ''}\n${item['email'] ?? ''}'),
+                        isThreeLine: true,
+                        trailing: FilledButton(
+                          onPressed: () async {
+                            final error =
+                                await DataService.instance.activateMembership(
+                              requestId: item['id'].toString(),
+                              uid: (item['uid'] ?? '').toString(),
+                              level: (item['level'] ?? 'Base').toString(),
+                            );
+                            if (context.mounted) {
+                              showMessage(
+                                  context, error ?? 'Tessera attivata per un anno.');
+                            }
+                          },
+                          child: const Text('Attiva'),
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+          const SizedBox(height: 8),
+        ],
         const SectionTitle('Tessere da socio',
             subtitle:
                 'Con la tessera sostieni G4 e fai parte della community.'),
@@ -388,7 +439,7 @@ class ProfileScreen extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
-        const Center(child: G4Logo(size: 90)),
+        const Center(child: MemberAvatar(size: 104)),
         const SizedBox(height: 16),
         Center(
           child: Text(auth.nickname.isEmpty ? 'Socio G4' : auth.nickname,
@@ -412,7 +463,26 @@ class ProfileScreen extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 24),
+        const SizedBox(height: 16),
+        Center(
+          child: OutlinedButton.icon(
+            onPressed: () => _editProfile(context),
+            icon: const Icon(Icons.edit),
+            label: const Text('Modifica profilo e avatar'),
+          ),
+        ),
+        const SizedBox(height: 16),
+        const Card(
+          child: Padding(
+            padding: EdgeInsets.all(16),
+            child: Text(
+              'Ruoli G4: amministratore gestisce tutto; socio approvatore '
+              'approva richieste e attiva tessere; socio approvato entra '
+              'nelle sezioni, propone idee, vota e partecipa agli eventi.',
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
         if (auth.canApprove)
           Card(
             child: ListTile(
@@ -465,5 +535,86 @@ class ProfileScreen extends StatelessWidget {
         ),
       ],
     );
+  }
+
+  Future<void> _editProfile(BuildContext context) async {
+    final auth = AuthService.instance;
+    final name = TextEditingController(text: auth.nickname);
+    var color = auth.avatarColor;
+    var symbol = auth.avatarSymbol;
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setState) => AlertDialog(
+          title: const Text('Profilo e avatar'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextField(
+                  controller: name,
+                  decoration:
+                      const InputDecoration(labelText: 'Nome o nickname'),
+                ),
+                const SizedBox(height: 16),
+                const Text('Colore avatar',
+                    style: TextStyle(fontWeight: FontWeight.w800)),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 10,
+                  children: [
+                    for (final entry in avatarColors.entries)
+                      InkWell(
+                        onTap: () => setState(() => color = entry.key),
+                        child: CircleAvatar(
+                          backgroundColor: entry.value,
+                          child: color == entry.key
+                              ? const Icon(Icons.check, color: Colors.white)
+                              : null,
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                const Text('Simbolo avatar',
+                    style: TextStyle(fontWeight: FontWeight.w800)),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 10,
+                  children: [
+                    for (final entry in avatarSymbols.entries)
+                      ChoiceChip(
+                        label: Icon(entry.value, size: 20),
+                        selected: symbol == entry.key,
+                        onSelected: (_) => setState(() => symbol = entry.key),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Annulla'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Salva'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (saved != true) return;
+    final error = await auth.updateProfile(
+      nickname: name.text,
+      avatarColor: color,
+      avatarSymbol: symbol,
+    );
+    if (context.mounted) {
+      showMessage(context, error ?? 'Profilo aggiornato.');
+    }
   }
 }
