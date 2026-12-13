@@ -1,0 +1,177 @@
+import 'dart:convert';
+
+import 'package:firebase_database/firebase_database.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// Dati condivisi G4 su Firebase, nodo g4/.
+/// Con cache locale: se la rete manca si vede l'ultima copia salvata.
+class DataService {
+  static final DataService instance = DataService._();
+  DataService._();
+
+  DatabaseReference get _root => FirebaseDatabase.instance.ref('g4');
+
+  static const seedIdeas = [
+    {
+      'id': 'seed1',
+      'title': 'Torneo di scacchi lampo il giovedì',
+      'author': 'G4',
+      'votes': 0
+    },
+    {
+      'id': 'seed2',
+      'title': 'Scaffale manga da scambiare',
+      'author': 'G4',
+      'votes': 0
+    },
+    {
+      'id': 'seed3',
+      'title': 'Serata quiz a squadre',
+      'author': 'G4',
+      'votes': 0
+    },
+    {
+      'id': 'seed4',
+      'title': 'Angolo disegno sempre pronto',
+      'author': 'G4',
+      'votes': 0
+    },
+  ];
+
+  List<Map<String, dynamic>> _asList(Object? value) {
+    if (value is! Map) return [];
+    final list = <Map<String, dynamic>>[];
+    value.forEach((k, v) {
+      if (v is Map) {
+        final item = v.map((kk, vv) => MapEntry(kk.toString(), vv));
+        item['id'] = k.toString();
+        list.add(item);
+      }
+    });
+    return list;
+  }
+
+  Future<void> _cache(String key, List<Map<String, dynamic>> data) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('g4_cache_$key', jsonEncode(data));
+  }
+
+  Future<List<Map<String, dynamic>>> _cached(String key) async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString('g4_cache_$key');
+    if (raw == null) return [];
+    try {
+      final decoded = jsonDecode(raw) as List;
+      return decoded
+          .map((e) => (e as Map).map((k, v) => MapEntry(k.toString(), v)))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Stream<List<Map<String, dynamic>>> ideas() async* {
+    yield await _cached('ideas');
+    try {
+      await for (final event in _root.child('ideas').onValue) {
+        final list = _asList(event.snapshot.value);
+        final shown = list.isEmpty ? seedIdeas : list;
+        await _cache('ideas', shown);
+        yield shown;
+      }
+    } catch (_) {
+      final cached = await _cached('ideas');
+      yield cached.isEmpty ? seedIdeas : cached;
+    }
+  }
+
+  Future<String?> addIdea(String title, String author, String uid) async {
+    try {
+      await _root.child('ideas').push().set({
+        'title': title.trim(),
+        'author': author,
+        'authorUid': uid,
+        'votes': 0,
+        'createdAt': ServerValue.timestamp,
+      });
+      return null;
+    } catch (_) {
+      return 'Idea non inviata. Serve connessione ed accesso approvato.';
+    }
+  }
+
+  /// Un voto per utente: g4/votes/{ideaId}/{uid} = true.
+  Future<String?> voteIdea(String ideaId, String uid) async {
+    if (ideaId.startsWith('seed')) {
+      return 'Questa è un’idea di esempio: aggiungine una tua per votare online.';
+    }
+    try {
+      final voteRef = _root.child('votes/$ideaId/$uid');
+      final existing = await voteRef.get();
+      if (existing.exists) return 'Hai già votato questa idea.';
+      await voteRef.set(true);
+      await _root.child('ideas/$ideaId/votes').runTransaction((current) {
+        final n = (current as num?)?.toInt() ?? 0;
+        return Transaction.success(n + 1);
+      });
+      return null;
+    } catch (_) {
+      return 'Voto non riuscito. Serve connessione ed accesso approvato.';
+    }
+  }
+
+  Stream<List<Map<String, dynamic>>> contributions() async* {
+    yield await _cached('fund');
+    try {
+      await for (final event in _root.child('fund').onValue) {
+        final list = _asList(event.snapshot.value);
+        list.sort((a, b) => ((b['createdAt'] as num?) ?? 0)
+            .compareTo((a['createdAt'] as num?) ?? 0));
+        await _cache('fund', list);
+        yield list;
+      }
+    } catch (_) {
+      yield await _cached('fund');
+    }
+  }
+
+  Future<String?> addContribution(
+      {required double amount, String name = '', required String uid}) async {
+    try {
+      await _root.child('fund').push().set({
+        'amount': amount,
+        'name': name.trim(),
+        'authorUid': uid,
+        'createdAt': ServerValue.timestamp,
+      });
+      return null;
+    } catch (_) {
+      return 'Contributo non registrato. Serve connessione ed accesso approvato.';
+    }
+  }
+
+  /// Richiesta tessera con contatti personali: la leggono solo
+  /// amministratore e soci approvatori (regole in FIREBASE_G4.md).
+  Future<String?> requestMembership({
+    required String name,
+    required String contact,
+    required String level,
+    required String uid,
+    required String email,
+  }) async {
+    try {
+      await _root.child('membershipRequests').push().set({
+        'name': name.trim(),
+        'contact': contact.trim(),
+        'level': level,
+        'uid': uid,
+        'email': email.toLowerCase(),
+        'status': 'pending',
+        'createdAt': ServerValue.timestamp,
+      });
+      return null;
+    } catch (_) {
+      return 'Richiesta non inviata online: usa il pulsante email.';
+    }
+  }
+}

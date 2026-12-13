@@ -1,0 +1,469 @@
+import 'package:flutter/material.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+
+import '../services/auth_service.dart';
+import '../services/data_service.dart';
+import '../theme.dart';
+import '../widgets/common.dart';
+import '../widgets/g4_logo.dart';
+import 'auth_screens.dart';
+
+class IdeasScreen extends StatefulWidget {
+  const IdeasScreen({super.key});
+
+  @override
+  State<IdeasScreen> createState() => _IdeasScreenState();
+}
+
+class _IdeasScreenState extends State<IdeasScreen> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _add() async {
+    final title = _controller.text.trim();
+    if (title.isEmpty) return;
+    final auth = AuthService.instance;
+    final error = await DataService.instance.addIdea(
+        title, auth.nickname.isEmpty ? 'Socio G4' : auth.nickname, auth.uid);
+    if (!mounted) return;
+    if (error == null) _controller.clear();
+    showMessage(context, error ?? 'Idea aggiunta per tutti i soci.');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        const SectionTitle('Le nostre idee',
+            subtitle:
+                'Idee condivise tra soci approvati. Vota le tue preferite.'),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _controller,
+                decoration:
+                    const InputDecoration(labelText: 'La tua idea per G4'),
+              ),
+            ),
+            const SizedBox(width: 10),
+            FilledButton(onPressed: _add, child: const Text('Aggiungi')),
+          ],
+        ),
+        const SizedBox(height: 16),
+        StreamBuilder<List<Map<String, dynamic>>>(
+          stream: DataService.instance.ideas(),
+          builder: (context, snapshot) {
+            final items = [...(snapshot.data ?? [])];
+            items.sort((a, b) => ((b['votes'] as num?) ?? 0)
+                .compareTo((a['votes'] as num?) ?? 0));
+            if (items.isEmpty) {
+              return const Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: Text('Ancora nessuna idea.')),
+              );
+            }
+            return Column(
+              children: [
+                for (final item in items)
+                  Card(
+                    child: ListTile(
+                      title: Text((item['title'] ?? '').toString(),
+                          style: const TextStyle(fontWeight: FontWeight.w800)),
+                      subtitle: Text('di ${(item['author'] ?? 'Socio G4')}'),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text('${((item['votes'] as num?) ?? 0).toInt()}',
+                              style: const TextStyle(
+                                  fontSize: 17, fontWeight: FontWeight.w900)),
+                          IconButton(
+                            icon: const Icon(Icons.favorite,
+                                color: G4Colors.pink),
+                            tooltip: 'Vota',
+                            onPressed: () async {
+                              final error = await DataService.instance.voteIdea(
+                                  item['id'].toString(),
+                                  AuthService.instance.uid);
+                              if (context.mounted) {
+                                showMessage(
+                                    context, error ?? 'Voto registrato.');
+                              }
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+class MembershipScreen extends StatefulWidget {
+  const MembershipScreen({super.key});
+
+  @override
+  State<MembershipScreen> createState() => _MembershipScreenState();
+}
+
+class _MembershipScreenState extends State<MembershipScreen> {
+  final _name = TextEditingController();
+  final _contact = TextEditingController();
+  String _level = 'Base';
+  bool _busy = false;
+
+  static const levels = [
+    (
+      'Base',
+      '15€ / anno',
+      'Ingresso al ritrovo, serate e tornei, tessera digitale.'
+    ),
+    (
+      'Sostenitore',
+      '25€ / anno',
+      'Tutto della Base, priorità agli eventi, badge e tessera fisica.'
+    ),
+    (
+      'Benefattore',
+      '50€ / anno',
+      'Tutto del Sostenitore, premi speciali e nome nella bacheca dei sostenitori.'
+    ),
+  ];
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _contact.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    if (_name.text.trim().isEmpty || _contact.text.trim().isEmpty) {
+      showMessage(context, 'Metti nome e un contatto.');
+      return;
+    }
+    setState(() => _busy = true);
+    final auth = AuthService.instance;
+    final error = await DataService.instance.requestMembership(
+      name: _name.text,
+      contact: _contact.text,
+      level: _level,
+      uid: auth.uid,
+      email: auth.email,
+    );
+    if (!mounted) return;
+    setState(() => _busy = false);
+    showMessage(context,
+        error ?? 'Richiesta tessera $_level inviata. Ti ricontattiamo noi.');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        const SectionTitle('Tessere da socio',
+            subtitle:
+                'Con la tessera sostieni G4 e fai parte della community.'),
+        RadioGroup<String>(
+          groupValue: _level,
+          onChanged: (v) => setState(() => _level = v ?? 'Base'),
+          child: Column(
+            children: [
+              for (final (name, price, text) in levels)
+                Card(
+                  color:
+                      _level == name ? const Color(0xFFFFF1D6) : Colors.white,
+                  child: ListTile(
+                    title: Text('$name — $price',
+                        style: const TextStyle(fontWeight: FontWeight.w900)),
+                    subtitle: Text(text),
+                    trailing: Radio<String>(value: name),
+                    onTap: () => setState(() => _level = name),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SectionTitle('Richiedi la tessera'),
+        TextField(
+            controller: _name,
+            decoration: const InputDecoration(labelText: 'Nome')),
+        const SizedBox(height: 12),
+        TextField(
+            controller: _contact,
+            decoration: const InputDecoration(
+                labelText: 'Contatto (telefono o email)')),
+        const SizedBox(height: 14),
+        FilledButton(
+          onPressed: _busy ? null : _send,
+          child: Text(_busy ? 'Invio…' : 'Invia richiesta tessera'),
+        ),
+        const SizedBox(height: 10),
+        OutlinedButton(
+          onPressed: () => writeEmail(context,
+              subject: 'G4 — richiesta tessera $_level',
+              body:
+                  'Ciao G4, sono ${_name.text}. Vorrei la tessera $_level. Il mio contatto: ${_contact.text}'),
+          child: const Text('Oppure scrivi a g4.grotte@gmail.com'),
+        ),
+        const SizedBox(height: 18),
+        const Card(
+          child: Padding(
+            padding: EdgeInsets.all(16),
+            child: Text(
+              'Privacy: nome e contatto servono solo per gestire la '
+              'tessera e ricontattarti. Li leggono solo amministratore '
+              'e soci approvatori, non sono pubblici. Per cancellare i '
+              'tuoi dati scrivi a g4.grotte@gmail.com: eliminiamo '
+              'richiesta, profilo e dati collegati.',
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class FundEventsScreen extends StatefulWidget {
+  const FundEventsScreen({super.key});
+
+  @override
+  State<FundEventsScreen> createState() => _FundEventsScreenState();
+}
+
+class _FundEventsScreenState extends State<FundEventsScreen> {
+  final _amount = TextEditingController();
+  final _name = TextEditingController();
+  static const goal = 2000.0;
+
+  static const programme = [
+    ('Lunedì', 'Scacchi liberi e partite amichevoli', '18:00 – 22:00'),
+    ('Martedì', 'Giochi da tavolo e carte', '18:00 – 22:00'),
+    ('Mercoledì', 'Club di lettura e manga', '18:00 – 21:00'),
+    ('Giovedì', 'Torneo di scacchi lampo', '19:00 – 22:00'),
+    ('Venerdì', 'Serata giochi + quiz a squadre', '19:00 – 23:00'),
+    ('Sabato', 'Serata amici: giochi, musica e cibo', '18:00 – 23:00'),
+    ('Domenica', 'Pomeriggio relax: lettura e disegno', '16:00 – 20:00'),
+  ];
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    _name.dispose();
+    super.dispose();
+  }
+
+  Future<void> _add() async {
+    final amount = double.tryParse(_amount.text.replaceAll(',', '.'));
+    if (amount == null || amount <= 0) {
+      showMessage(context, 'Metti un importo valido, ad esempio 10.');
+      return;
+    }
+    final error = await DataService.instance.addContribution(
+        amount: amount, name: _name.text, uid: AuthService.instance.uid);
+    if (!mounted) return;
+    if (error == null) {
+      _amount.clear();
+      _name.clear();
+    }
+    showMessage(context, error ?? 'Grazie! Contributo registrato.');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        const SectionTitle('Raccolta fondi',
+            subtitle:
+                'G4 cresce con chi lo vive: giochi, libri, manga e locale più bello.'),
+        StreamBuilder<List<Map<String, dynamic>>>(
+          stream: DataService.instance.contributions(),
+          builder: (context, snapshot) {
+            final items = snapshot.data ?? [];
+            final total = items.fold<double>(
+                0, (sum, e) => sum + ((e['amount'] as num?)?.toDouble() ?? 0));
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(18),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Raccolti: ${total.toStringAsFixed(0)}€ su 2.000€',
+                            style: const TextStyle(
+                                fontSize: 20, fontWeight: FontWeight.w900)),
+                        const SizedBox(height: 12),
+                        LinearProgressIndicator(
+                          value: (total / goal).clamp(0, 1),
+                          minHeight: 14,
+                          borderRadius: BorderRadius.circular(999),
+                          color: G4Colors.teal,
+                          backgroundColor: const Color(0xFFE8E2F5),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _amount,
+                        keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true),
+                        decoration:
+                            const InputDecoration(labelText: 'Importo €'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: _name,
+                        decoration: const InputDecoration(
+                            labelText: 'Nome (facoltativo)'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                FilledButton(
+                    onPressed: _add, child: const Text('Registra contributo')),
+                const SizedBox(height: 16),
+                if (items.isEmpty)
+                  const Text('Ancora nessun contributo registrato.')
+                else
+                  for (final item in items.take(20))
+                    Card(
+                      child: ListTile(
+                        leading: const Icon(Icons.volunteer_activism,
+                            color: G4Colors.pink),
+                        title: Text(
+                            '${((item['amount'] as num?) ?? 0).toStringAsFixed(0)}€'),
+                        subtitle: Text((item['name'] ?? '').toString().isEmpty
+                            ? 'Socio G4'
+                            : item['name'].toString()),
+                      ),
+                    ),
+              ],
+            );
+          },
+        ),
+        const SectionTitle('Eventi e serate',
+            subtitle: 'Il programma settimanale di G4. Ogni sera è diversa.'),
+        for (final (day, title, time) in programme)
+          Card(
+            child: ListTile(
+              title: Text('$day — $title',
+                  style: const TextStyle(fontWeight: FontWeight.w800)),
+              subtitle: Text(time),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class ProfileScreen extends StatelessWidget {
+  const ProfileScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final auth = AuthService.instance;
+    return ListView(
+      padding: const EdgeInsets.all(20),
+      children: [
+        const Center(child: G4Logo(size: 90)),
+        const SizedBox(height: 16),
+        Center(
+          child: Text(auth.nickname.isEmpty ? 'Socio G4' : auth.nickname,
+              style:
+                  const TextStyle(fontSize: 24, fontWeight: FontWeight.w900)),
+        ),
+        Center(child: Text(auth.email)),
+        const SizedBox(height: 12),
+        Center(
+          child: Wrap(
+            spacing: 8,
+            children: [
+              Chip(
+                avatar: const Icon(Icons.verified, size: 18),
+                label: Text(auth.isAdmin
+                    ? 'Amministratore'
+                    : auth.canApprove
+                        ? 'Socio approvatore'
+                        : 'Socio approvato'),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 24),
+        if (auth.canApprove)
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.how_to_reg, color: G4Colors.teal),
+              title: const Text('Richieste da approvare',
+                  style: TextStyle(fontWeight: FontWeight.w900)),
+              subtitle: const Text(
+                  'Approva soci e nuovi approvatori, come Manuel, B e Alessandro.'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const RequestsScreen()),
+              ),
+            ),
+          ),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.mail, color: G4Colors.orange),
+            title: const Text('Scrivici: g4.grotte@gmail.com'),
+            onTap: () => writeEmail(context),
+          ),
+        ),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.privacy_tip, color: G4Colors.violet),
+            title: const Text('Privacy e cancellazione dati'),
+            subtitle: const Text(
+                'Per cancellare profilo e dati scrivi a g4.grotte@gmail.com.'),
+            onTap: () => writeEmail(context,
+                subject: 'G4 — cancellazione dei miei dati',
+                body:
+                    'Ciao G4, chiedo la cancellazione del mio profilo e dei miei dati. Email account: ${auth.email}'),
+          ),
+        ),
+        const SizedBox(height: 18),
+        OutlinedButton(
+          onPressed: () => auth.logout(),
+          child: const Text('Esci'),
+        ),
+        const SizedBox(height: 18),
+        FutureBuilder<PackageInfo>(
+          future: PackageInfo.fromPlatform(),
+          builder: (context, snapshot) {
+            final info = snapshot.data;
+            return Center(
+              child: Text(info == null
+                  ? 'G4 — Giochi, amici e idee a Grotte'
+                  : 'G4 versione ${info.version}+${info.buildNumber}'),
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
