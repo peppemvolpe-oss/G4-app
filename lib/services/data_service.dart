@@ -209,4 +209,99 @@ class DataService {
       return 'Attivazione non riuscita. Controlla connessione e permessi.';
     }
   }
+
+  Stream<List<Map<String, dynamic>>> ideaComments(String ideaId) {
+    return _root.child('ideaComments/$ideaId').onValue.map((event) {
+      final list = _asList(event.snapshot.value);
+      list.sort((a, b) => ((a['createdAt'] as num?) ?? 0)
+          .compareTo((b['createdAt'] as num?) ?? 0));
+      return list;
+    });
+  }
+
+  Future<String?> addIdeaComment({
+    required String ideaId,
+    required String text,
+    required String author,
+    required String uid,
+  }) async {
+    try {
+      await _root.child('ideaComments/$ideaId').push().set({
+        'text': text.trim(),
+        'author': author,
+        'authorUid': uid,
+        'createdAt': ServerValue.timestamp,
+      });
+      return null;
+    } catch (_) {
+      return 'Commento non inviato. Serve connessione ed accesso approvato.';
+    }
+  }
+
+  Future<String?> setIdeaStatus(String ideaId, String status) async {
+    try {
+      await _root.child('ideas/$ideaId/status').set(status);
+      return null;
+    } catch (_) {
+      return 'Stato non aggiornato. Solo approvatori possono cambiarlo.';
+    }
+  }
+
+  Stream<List<Map<String, dynamic>>> events() async* {
+    yield await _cached('events');
+    try {
+      await for (final event in _root.child('events').onValue) {
+        final list = _asList(event.snapshot.value);
+        list.sort((a, b) => ((a['startsAt'] as num?) ?? 0)
+            .compareTo((b['startsAt'] as num?) ?? 0));
+        await _cache('events', list);
+        yield list;
+      }
+    } catch (_) {
+      yield await _cached('events');
+    }
+  }
+
+  Future<String?> addEvent({
+    required String title,
+    required String when,
+    required int places,
+    required String uid,
+  }) async {
+    try {
+      await _root.child('events').push().set({
+        'title': title.trim(),
+        'when': when.trim(),
+        'places': places,
+        'authorUid': uid,
+        'createdAt': ServerValue.timestamp,
+        'startsAt': ServerValue.timestamp,
+      });
+      return null;
+    } catch (_) {
+      return 'Evento non creato. Solo approvatori possono crearli.';
+    }
+  }
+
+  Stream<Map<String, bool>> eventRsvps(String eventId) {
+    return _root.child('eventRsvps/$eventId').onValue.map((event) {
+      final value = event.snapshot.value;
+      if (value is! Map) return <String, bool>{};
+      return value.map((k, v) => MapEntry(k.toString(), v == true));
+    });
+  }
+
+  Future<String?> toggleRsvp(String eventId, String uid, bool going) async {
+    try {
+      final ref = _root.child('eventRsvps/$eventId/$uid');
+      if (going) {
+        await ref.set(true);
+      } else {
+        await ref.remove();
+      }
+      return null;
+    } catch (_) {
+      return 'Partecipazione non aggiornata. Controlla la connessione.';
+    }
+  }
 }

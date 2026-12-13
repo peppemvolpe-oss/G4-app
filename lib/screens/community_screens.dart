@@ -71,41 +71,151 @@ class _IdeasScreenState extends State<IdeasScreen> {
             }
             return Column(
               children: [
-                for (final item in items)
-                  Card(
-                    child: ListTile(
-                      title: Text((item['title'] ?? '').toString(),
-                          style: const TextStyle(fontWeight: FontWeight.w800)),
-                      subtitle: Text('di ${(item['author'] ?? 'Socio G4')}'),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text('${((item['votes'] as num?) ?? 0).toInt()}',
-                              style: const TextStyle(
-                                  fontSize: 17, fontWeight: FontWeight.w900)),
-                          IconButton(
-                            icon: const Icon(Icons.favorite,
-                                color: G4Colors.pink),
-                            tooltip: 'Vota',
-                            onPressed: () async {
-                              final error = await DataService.instance.voteIdea(
-                                  item['id'].toString(),
-                                  AuthService.instance.uid);
-                              if (context.mounted) {
-                                showMessage(
-                                    context, error ?? 'Voto registrato.');
-                              }
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
+                for (final item in items) _IdeaCard(item: item),
               ],
             );
           },
         ),
       ],
+    );
+  }
+}
+
+
+class _IdeaCard extends StatefulWidget {
+  const _IdeaCard({required this.item});
+  final Map<String, dynamic> item;
+  @override
+  State<_IdeaCard> createState() => _IdeaCardState();
+}
+
+class _IdeaCardState extends State<_IdeaCard> {
+  final _comment = TextEditingController();
+  @override
+  void dispose() {
+    _comment.dispose();
+    super.dispose();
+  }
+
+  String get _statusLabel {
+    switch ((widget.item['status'] ?? 'proposta').toString()) {
+      case 'approvata':
+        return 'Approvata';
+      case 'fatta':
+        return 'Fatta';
+      default:
+        return 'Proposta';
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.item;
+    final id = item['id'].toString();
+    final auth = AuthService.instance;
+    return Card(
+      child: ExpansionTile(
+        title: Text((item['title'] ?? '').toString(),
+            style: const TextStyle(fontWeight: FontWeight.w800)),
+        subtitle: Text('di ${(item['author'] ?? 'Socio G4')} · $_statusLabel'),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('${((item['votes'] as num?) ?? 0).toInt()}',
+                style:
+                    const TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+            IconButton(
+              icon: const Icon(Icons.favorite, color: G4Colors.pink),
+              tooltip: 'Vota',
+              onPressed: () async {
+                final error =
+                    await DataService.instance.voteIdea(id, auth.uid);
+                if (context.mounted) {
+                  showMessage(context, error ?? 'Voto registrato.');
+                }
+              },
+            ),
+          ],
+        ),
+        children: [
+          if (auth.canApprove && !id.startsWith('seed'))
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Wrap(
+                spacing: 8,
+                children: [
+                  for (final status in ['proposta', 'approvata', 'fatta'])
+                    ChoiceChip(
+                      label: Text(status),
+                      selected:
+                          (item['status'] ?? 'proposta').toString() == status,
+                      onSelected: (_) async {
+                        final error = await DataService.instance
+                            .setIdeaStatus(id, status);
+                        if (context.mounted && error != null) {
+                          showMessage(context, error);
+                        }
+                      },
+                    ),
+                ],
+              ),
+            ),
+          StreamBuilder<List<Map<String, dynamic>>>(
+            stream: DataService.instance.ideaComments(id),
+            builder: (context, snapshot) {
+              final comments = snapshot.data ?? [];
+              if (comments.isEmpty) {
+                return const Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Text('Ancora nessun commento.'),
+                );
+              }
+              return Column(
+                children: [
+                  for (final c in comments)
+                    ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.chat_bubble_outline),
+                      title: Text((c['text'] ?? '').toString()),
+                      subtitle: Text((c['author'] ?? 'Socio G4').toString()),
+                    ),
+                ],
+              );
+            },
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _comment,
+                    decoration:
+                        const InputDecoration(labelText: 'Scrivi un commento'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton(
+                  onPressed: () async {
+                    if (_comment.text.trim().isEmpty) return;
+                    final error = await DataService.instance.addIdeaComment(
+                      ideaId: id,
+                      text: _comment.text,
+                      author:
+                          auth.nickname.isEmpty ? 'Socio G4' : auth.nickname,
+                      uid: auth.uid,
+                    );
+                    if (!context.mounted) return;
+                    if (error == null) _comment.clear();
+                    showMessage(context, error ?? 'Commento aggiunto.');
+                  },
+                  child: const Text('Invia'),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -297,6 +407,9 @@ class FundEventsScreen extends StatefulWidget {
 class _FundEventsScreenState extends State<FundEventsScreen> {
   final _amount = TextEditingController();
   final _name = TextEditingController();
+  final _eventTitle = TextEditingController();
+  final _eventWhen = TextEditingController();
+  final _eventPlaces = TextEditingController();
   static const goal = 2000.0;
 
   static const programme = [
@@ -313,6 +426,9 @@ class _FundEventsScreenState extends State<FundEventsScreen> {
   void dispose() {
     _amount.dispose();
     _name.dispose();
+    _eventTitle.dispose();
+    _eventWhen.dispose();
+    _eventPlaces.dispose();
     super.dispose();
   }
 
@@ -415,6 +531,113 @@ class _FundEventsScreenState extends State<FundEventsScreen> {
             );
           },
         ),
+        const SectionTitle('Prossimi eventi',
+            subtitle: 'Eventi veri creati dai soci approvatori.'),
+        StreamBuilder<List<Map<String, dynamic>>>(
+          stream: DataService.instance.events(),
+          builder: (context, snapshot) {
+            final items = snapshot.data ?? [];
+            if (items.isEmpty) {
+              return const Padding(
+                padding: EdgeInsets.only(bottom: 12),
+                child: Text('Nessun evento in programma per ora.'),
+              );
+            }
+            return Column(
+              children: [
+                for (final item in items)
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text((item['title'] ?? '').toString(),
+                              style: const TextStyle(
+                                  fontSize: 18, fontWeight: FontWeight.w900)),
+                          Text((item['when'] ?? '').toString()),
+                          StreamBuilder<Map<String, bool>>(
+                            stream: DataService.instance
+                                .eventRsvps(item['id'].toString()),
+                            builder: (context, rsvpSnap) {
+                              final rsvps = rsvpSnap.data ?? {};
+                              final going =
+                                  rsvps[AuthService.instance.uid] == true;
+                              final places =
+                                  ((item['places'] as num?) ?? 0).toInt();
+                              return Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                        '${rsvps.length} partecipanti${places > 0 ? ' su $places posti' : ''}'),
+                                  ),
+                                  FilledButton.tonal(
+                                    onPressed: () async {
+                                      final error = await DataService.instance
+                                          .toggleRsvp(item['id'].toString(),
+                                              AuthService.instance.uid, !going);
+                                      if (context.mounted && error != null) {
+                                        showMessage(context, error);
+                                      }
+                                    },
+                                    child: Text(
+                                        going ? 'Non vengo più' : 'Parteciperò'),
+                                  ),
+                                ],
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+        if (AuthService.instance.canApprove) ...[
+          const SectionTitle('Crea evento',
+              subtitle: 'Solo amministratore e soci approvatori.'),
+          TextField(
+              controller: _eventTitle,
+              decoration: const InputDecoration(labelText: 'Titolo evento')),
+          const SizedBox(height: 10),
+          TextField(
+              controller: _eventWhen,
+              decoration: const InputDecoration(
+                  labelText: 'Quando, ad esempio Venerdì 19 dicembre 19:00')),
+          const SizedBox(height: 10),
+          TextField(
+              controller: _eventPlaces,
+              keyboardType: TextInputType.number,
+              decoration:
+                  const InputDecoration(labelText: 'Posti, 0 = illimitati')),
+          const SizedBox(height: 12),
+          FilledButton(
+            onPressed: () async {
+              if (_eventTitle.text.trim().isEmpty ||
+                  _eventWhen.text.trim().isEmpty) {
+                showMessage(context, 'Metti titolo e quando.');
+                return;
+              }
+              final error = await DataService.instance.addEvent(
+                title: _eventTitle.text,
+                when: _eventWhen.text,
+                places: int.tryParse(_eventPlaces.text) ?? 0,
+                uid: AuthService.instance.uid,
+              );
+              if (!context.mounted) return;
+              if (error == null) {
+                _eventTitle.clear();
+                _eventWhen.clear();
+                _eventPlaces.clear();
+              }
+              showMessage(context, error ?? 'Evento creato.');
+            },
+            child: const Text('Crea evento'),
+          ),
+          const SizedBox(height: 18),
+        ],
         const SectionTitle('Eventi e serate',
             subtitle: 'Il programma settimanale di G4. Ogni sera è diversa.'),
         for (final (day, title, time) in programme)
