@@ -13,7 +13,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: g4-apk
@@ -85,3 +85,14 @@ jobs:
             build/app/outputs/flutter-apk/app-debug.apk
             build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
+
+      - name: Pubblica APK diretto
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk G4.apk
+          if gh release view v1.0.0-prova > /dev/null 2>&1; then
+            gh release upload v1.0.0-prova G4.apk --clobber
+          else
+            gh release create v1.0.0-prova G4.apk --target "$GITHUB_SHA" --title "G4 1.0.0 prova" --notes "APK di prova G4, firma debug."
+          fi
