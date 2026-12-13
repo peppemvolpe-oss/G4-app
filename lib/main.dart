@@ -6,6 +6,7 @@ import 'screens/auth_screens.dart';
 import 'screens/community_screens.dart';
 import 'screens/home_screen.dart';
 import 'services/auth_service.dart';
+import 'services/update_service.dart';
 import 'theme.dart';
 import 'widgets/g4_logo.dart';
 
@@ -44,8 +45,21 @@ class G4App extends StatelessWidget {
 
 /// Porta dell'app: dentro solo soci approvati.
 /// Chi non e' approvato vede presentazione minima e accesso.
-class _Root extends StatelessWidget {
+class _Root extends StatefulWidget {
   const _Root();
+
+  @override
+  State<_Root> createState() => _RootState();
+}
+
+class _RootState extends State<_Root> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) UpdateService.checkForUpdate(context);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {

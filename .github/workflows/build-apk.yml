@@ -86,13 +86,39 @@ jobs:
             build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
 
-      - name: Pubblica APK diretto
+      - name: Pubblica APK diretto e aggiorna version.json
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
+          VERSION=$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d+ -f1)
           cp build/app/outputs/flutter-apk/app-release.apk G4.apk
-          if gh release view v1.0.0-prova > /dev/null 2>&1; then
-            gh release upload v1.0.0-prova G4.apk --clobber
+          SIZE=$(stat -c%s G4.apk)
+          SHA=$(sha256sum G4.apk | awk '{print $1}')
+          NOTES="Aggiornamento dentro l'app e miglioramenti G4."
+          if gh release view "v$VERSION" > /dev/null 2>&1; then
+            gh release upload "v$VERSION" G4.apk --clobber
           else
-            gh release create v1.0.0-prova G4.apk --target "$GITHUB_SHA" --title "G4 1.0.0 prova" --notes "APK di prova G4, firma debug."
+            gh release create "v$VERSION" G4.apk --target "$GITHUB_SHA" --title "G4 $VERSION" --notes "$NOTES"
           fi
+          python3 - "$VERSION" "$SIZE" "$SHA" "$NOTES" <<'PYEOF'
+          import json, sys
+          version, size, sha, notes = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4]
+          data = {
+              "latestVersion": version,
+              "apkUrl": "https://github.com/peppemvolpe-oss/G4-app/releases/latest/download/G4.apk",
+              "downloadUrl": "https://github.com/peppemvolpe-oss/G4-app/releases",
+              "sha256": sha,
+              "sizeBytes": size,
+              "changelog": notes,
+          }
+          with open("version.json", "w", encoding="utf-8") as f:
+              json.dump(data, f, ensure_ascii=False)
+              f.write("\n")
+          PYEOF
+          git config user.name "Peppe Volpe"
+          git config user.email "peppemvolpe-oss@users.noreply.github.com"
+          git add version.json
+          git diff --cached --quiet || git commit -m "Versione $VERSION: aggiornamento in app [skip ci]"
+          git push origin HEAD:main
+          echo "Release v$VERSION pubblicata. Dimensione: $SIZE byte. SHA-256: $SHA"
