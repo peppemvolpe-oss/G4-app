@@ -60,6 +60,26 @@
             ".write": "auth != null && auth.uid == $uid && (auth.token.email == 'peppevolpe@outlook.com' || auth.token.email == 'g4.grotte@gmail.com' || root.child('g4/users/' + auth.uid + '/status').val() == 'approved')"
           }
         }
+      },
+      "directory": {
+        ".read": "auth != null && (auth.token.email == 'peppevolpe@outlook.com' || auth.token.email == 'g4.grotte@gmail.com' || root.child('g4/users/' + auth.uid + '/status').val() == 'approved')",
+        "$uid": {
+          ".write": "auth != null && auth.uid == $uid && (auth.token.email == 'peppevolpe@outlook.com' || auth.token.email == 'g4.grotte@gmail.com' || root.child('g4/users/' + auth.uid + '/status').val() == 'approved')"
+        }
+      },
+      "chats": {
+        ".read": "auth != null && (auth.token.email == 'peppevolpe@outlook.com' || auth.token.email == 'g4.grotte@gmail.com' || root.child('g4/users/' + auth.uid + '/status').val() == 'approved')",
+        "$chat": {
+          ".write": "auth != null && (auth.token.email == 'peppevolpe@outlook.com' || auth.token.email == 'g4.grotte@gmail.com' || root.child('g4/users/' + auth.uid + '/status').val() == 'approved') && (!data.exists() ? newData.child('members/' + auth.uid).val() == true : data.child('members/' + auth.uid).val() == true)"
+        }
+      },
+      "chatMessages": {
+        ".read": "auth != null && (auth.token.email == 'peppevolpe@outlook.com' || auth.token.email == 'g4.grotte@gmail.com' || root.child('g4/users/' + auth.uid + '/status').val() == 'approved')",
+        "$chat": {
+          "$msg": {
+            ".write": "auth != null && (auth.token.email == 'peppevolpe@outlook.com' || auth.token.email == 'g4.grotte@gmail.com' || root.child('g4/users/' + auth.uid + '/status').val() == 'approved') && root.child('g4/chats/' + $chat + '/members/' + auth.uid).val() == true && (!data.exists() ? newData.child('authorUid').val() == auth.uid : data.child('authorUid').val() == auth.uid)"
+          }
+        }
       }
     }
   }

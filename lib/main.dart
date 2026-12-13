@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import 'firebase_options.dart';
 import 'screens/auth_screens.dart';
+import 'screens/chat_screens.dart';
 import 'screens/community_screens.dart';
 import 'screens/home_screen.dart';
 import 'services/auth_service.dart';
@@ -95,6 +96,7 @@ class _ShellState extends State<_Shell> {
     IdeasScreen(),
     MembershipScreen(),
     FundEventsScreen(),
+    ChatsScreen(),
     ProfileScreen(),
   ];
 
@@ -122,6 +124,7 @@ class _ShellState extends State<_Shell> {
           NavigationDestination(
               icon: Icon(Icons.card_membership), label: 'Tessere'),
           NavigationDestination(icon: Icon(Icons.celebration), label: 'Fondi'),
+          NavigationDestination(icon: Icon(Icons.chat), label: 'Chat'),
           NavigationDestination(icon: Icon(Icons.person), label: 'Profilo'),
         ],
       ),

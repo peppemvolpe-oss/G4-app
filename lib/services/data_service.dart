@@ -304,4 +304,83 @@ class DataService {
       return 'Partecipazione non aggiornata. Controlla la connessione.';
     }
   }
+
+  Stream<List<Map<String, dynamic>>> directory() {
+    return _root.child('directory').onValue.map((event) {
+      final list = _asList(event.snapshot.value);
+      list.sort((a, b) => (a['nickname'] ?? '')
+          .toString()
+          .toLowerCase()
+          .compareTo((b['nickname'] ?? '').toString().toLowerCase()));
+      return list;
+    });
+  }
+
+  Stream<List<Map<String, dynamic>>> myChats(String uid) {
+    return _root.child('chats').onValue.map((event) {
+      final list = _asList(event.snapshot.value).where((chat) {
+        final members = chat['members'];
+        return members is Map && members[uid] == true;
+      }).toList();
+      list.sort((a, b) => ((b['lastAt'] as num?) ?? 0)
+          .compareTo((a['lastAt'] as num?) ?? 0));
+      return list;
+    });
+  }
+
+  Future<String?> createChat({
+    required String type,
+    required String title,
+    required Map<String, String> members,
+    required String uid,
+  }) async {
+    try {
+      final ref = _root.child('chats').push();
+      await ref.set({
+        'type': type,
+        'title': title.trim(),
+        'members': {for (final id in members.keys) id: true},
+        'memberNames': members,
+        'createdBy': uid,
+        'createdAt': ServerValue.timestamp,
+        'lastMessage': '',
+        'lastAt': ServerValue.timestamp,
+      });
+      return null;
+    } catch (_) {
+      return 'Chat non creata. Controlla connessione e regole Firebase.';
+    }
+  }
+
+  Stream<List<Map<String, dynamic>>> chatMessages(String chatId) {
+    return _root.child('chatMessages/$chatId').onValue.map((event) {
+      final list = _asList(event.snapshot.value);
+      list.sort((a, b) => ((a['createdAt'] as num?) ?? 0)
+          .compareTo((b['createdAt'] as num?) ?? 0));
+      return list;
+    });
+  }
+
+  Future<String?> sendChatMessage({
+    required String chatId,
+    required String text,
+    required String author,
+    required String uid,
+  }) async {
+    try {
+      await _root.child('chatMessages/$chatId').push().set({
+        'text': text.trim(),
+        'author': author,
+        'authorUid': uid,
+        'createdAt': ServerValue.timestamp,
+      });
+      await _root.child('chats/$chatId').update({
+        'lastMessage': text.trim(),
+        'lastAt': ServerValue.timestamp,
+      });
+      return null;
+    } catch (_) {
+      return 'Messaggio non inviato. Controlla la connessione.';
+    }
+  }
 }

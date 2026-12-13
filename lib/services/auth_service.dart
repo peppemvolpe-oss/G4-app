@@ -62,6 +62,18 @@ class AuthService extends ChangeNotifier {
       ((_profile?['membershipUntil'] as num?) ?? 0).toInt();
   int get approvedAt => ((_profile?['approvedAt'] as num?) ?? 0).toInt();
 
+  Future<void> _syncDirectory() async {
+    if (_user == null || !isApproved) return;
+    try {
+      await FirebaseDatabase.instance.ref('g4/directory/${_user!.uid}').set({
+        'nickname': nickname.isEmpty ? 'Socio G4' : nickname,
+        'role': role,
+        'avatarColor': avatarColor,
+        'avatarSymbol': avatarSymbol,
+      });
+    } catch (_) {}
+  }
+
   Future<String?> updateProfile({
     required String nickname,
     required String avatarColor,
@@ -118,6 +130,7 @@ class AuthService extends ChangeNotifier {
       _profile =
           value is Map ? value.map((k, v) => MapEntry(k.toString(), v)) : null;
       _profileLoaded = true;
+      _syncDirectory();
       notifyListeners();
     }, onError: (_) {
       _profileLoaded = true;

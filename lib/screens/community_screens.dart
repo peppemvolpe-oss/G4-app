@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../services/auth_service.dart';
@@ -448,6 +449,13 @@ class _FundEventsScreenState extends State<FundEventsScreen> {
     showMessage(context, error ?? 'Grazie! Contributo registrato.');
   }
 
+  String _fundDate(Map<String, dynamic> item) {
+    final t = ((item['createdAt'] as num?) ?? 0).toInt();
+    if (t <= 0) return 'data non disponibile';
+    final d = DateTime.fromMillisecondsSinceEpoch(t);
+    return '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListView(
@@ -462,6 +470,14 @@ class _FundEventsScreenState extends State<FundEventsScreen> {
             final items = snapshot.data ?? [];
             final total = items.fold<double>(
                 0, (sum, e) => sum + ((e['amount'] as num?)?.toDouble() ?? 0));
+            final now = DateTime.now();
+            final monthTotal = items.where((e) {
+              final t = ((e['createdAt'] as num?) ?? 0).toInt();
+              if (t <= 0) return false;
+              final d = DateTime.fromMillisecondsSinceEpoch(t);
+              return d.year == now.year && d.month == now.month;
+            }).fold<double>(
+                0, (sum, e) => sum + ((e['amount'] as num?)?.toDouble() ?? 0));
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -471,7 +487,8 @@ class _FundEventsScreenState extends State<FundEventsScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Raccolti: ${total.toStringAsFixed(0)}€ su 2.000€',
+                        Text(
+                            'Raccolti: ${total.toStringAsFixed(0)}€ su 2.000€ · questo mese ${monthTotal.toStringAsFixed(0)}€',
                             style: const TextStyle(
                                 fontSize: 20, fontWeight: FontWeight.w900)),
                         const SizedBox(height: 12),
@@ -522,9 +539,20 @@ class _FundEventsScreenState extends State<FundEventsScreen> {
                             color: G4Colors.pink),
                         title: Text(
                             '${((item['amount'] as num?) ?? 0).toStringAsFixed(0)}€'),
-                        subtitle: Text((item['name'] ?? '').toString().isEmpty
-                            ? 'Socio G4'
-                            : item['name'].toString()),
+                        subtitle: Text(
+                            '${(item['name'] ?? '').toString().isEmpty ? 'Socio G4' : item['name']} · ${_fundDate(item)}'),
+                        trailing: IconButton(
+                          icon: const Icon(Icons.receipt_long),
+                          tooltip: 'Copia ricevuta',
+                          onPressed: () async {
+                            await Clipboard.setData(ClipboardData(
+                                text:
+                                    'G4 — ricevuta contributo\nImporto: ${((item['amount'] as num?) ?? 0).toStringAsFixed(2)}€\nNome: ${(item['name'] ?? '').toString().isEmpty ? 'Socio G4' : item['name']}\nData: ${_fundDate(item)}\nGrazie per sostenere G4.'));
+                            if (context.mounted) {
+                              showMessage(context, 'Ricevuta copiata.');
+                            }
+                          },
+                        ),
                       ),
                     ),
               ],
