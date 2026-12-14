@@ -6,7 +6,9 @@ import 'screens/auth_screens.dart';
 import 'screens/chat_screens.dart';
 import 'screens/community_screens.dart';
 import 'screens/home_screen.dart';
+import 'screens/notifications_screen.dart';
 import 'services/auth_service.dart';
+import 'services/data_service.dart';
 import 'services/update_service.dart';
 import 'theme.dart';
 import 'widgets/g4_logo.dart';
@@ -112,6 +114,29 @@ class _ShellState extends State<_Shell> {
                 style: TextStyle(fontWeight: FontWeight.w900)),
           ],
         ),
+        actions: [
+          StreamBuilder<List<Map<String, dynamic>>>(
+            stream: DataService.instance
+                .notifications(AuthService.instance.uid),
+            builder: (context, snap) {
+              final unread = (snap.data ?? const [])
+                  .where((n) => n['read'] != true)
+                  .length;
+              return IconButton(
+                tooltip: 'Notifiche',
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                      builder: (_) => const NotificationsScreen()),
+                ),
+                icon: Badge(
+                  isLabelVisible: unread > 0,
+                  label: Text('$unread'),
+                  child: const Icon(Icons.notifications),
+                ),
+              );
+            },
+          ),
+        ],
       ),
       body: IndexedStack(index: _index, children: _pages),
       bottomNavigationBar: NavigationBar(

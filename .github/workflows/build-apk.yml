@@ -95,7 +95,7 @@ jobs:
           cp build/app/outputs/flutter-apk/app-release.apk G4.apk
           SIZE=$(stat -c%s G4.apk)
           SHA=$(sha256sum G4.apk | awk '{print $1}')
-          NOTES="Correzione schermate grigie, chat e fondi."
+          NOTES="Centro notifiche in app con avvisi per idee, eventi, chat e richieste."
           if gh release view "v$VERSION" > /dev/null 2>&1; then
             gh release upload "v$VERSION" G4.apk --clobber
           else

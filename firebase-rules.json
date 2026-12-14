@@ -80,6 +80,14 @@
             ".write": "auth != null && (auth.token.email == 'peppevolpe@outlook.com' || auth.token.email == 'g4.grotte@gmail.com' || root.child('g4/users/' + auth.uid + '/status').val() == 'approved') && root.child('g4/chats/' + $chat + '/members/' + auth.uid).val() == true && (!data.exists() ? newData.child('authorUid').val() == auth.uid : data.child('authorUid').val() == auth.uid)"
           }
         }
+      },
+      "notifications": {
+        "$uid": {
+          ".read": "auth != null && auth.uid == $uid",
+          "$id": {
+            ".write": "auth != null && (auth.token.email == 'peppevolpe@outlook.com' || auth.token.email == 'g4.grotte@gmail.com' || root.child('g4/users/' + auth.uid + '/status').val() == 'approved') && ((!data.exists() && newData.child('fromUid').val() == auth.uid) || auth.uid == $uid)"
+          }
+        }
       }
     }
   }

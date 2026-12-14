@@ -96,6 +96,7 @@ class DataService {
         'votes': 0,
         'createdAt': ServerValue.timestamp,
       });
+      await _notifyAllExcept(uid, 'Nuova idea', title.trim());
       return null;
     } catch (_) {
       return 'Idea non inviata. Serve connessione ed accesso approvato.';
@@ -173,13 +174,17 @@ class DataService {
         'status': 'pending',
         'createdAt': ServerValue.timestamp,
       });
+      await _notifyApproversExcept(
+          uid, 'Richiesta tessera', '$name chiede la tessera $level');
       return null;
     } catch (_) {
       return 'Richiesta non inviata online: usa il pulsante email.';
     }
   }
 
-  Stream<List<Map<String, dynamic>>> membershipRequests() {
+  Stream<List<Map<String, dynamic>>> membershipRequests() => _membershipRequests().asBroadcastStream();
+
+  Stream<List<Map<String, dynamic>>> _membershipRequests() {
     return _root.child('membershipRequests').onValue.map((event) {
       final list = _asList(event.snapshot.value)
           .where((e) => (e['status'] ?? 'pending') == 'pending')
@@ -214,7 +219,9 @@ class DataService {
     }
   }
 
-  Stream<List<Map<String, dynamic>>> ideaComments(String ideaId) {
+  Stream<List<Map<String, dynamic>>> ideaComments(String ideaId) => _ideaComments(ideaId).asBroadcastStream();
+
+  Stream<List<Map<String, dynamic>>> _ideaComments(String ideaId) {
     return _root.child('ideaComments/$ideaId').onValue.map((event) {
       final list = _asList(event.snapshot.value);
       list.sort((a, b) => ((a['createdAt'] as num?) ?? 0)
@@ -283,13 +290,16 @@ class DataService {
         'createdAt': ServerValue.timestamp,
         'startsAt': ServerValue.timestamp,
       });
+      await _notifyAllExcept(uid, 'Nuovo evento', '${title.trim()} · ${when.trim()}');
       return null;
     } catch (_) {
       return 'Evento non creato. Solo approvatori possono crearli.';
     }
   }
 
-  Stream<Map<String, bool>> eventRsvps(String eventId) {
+  Stream<Map<String, bool>> eventRsvps(String eventId) => _eventRsvps(eventId).asBroadcastStream();
+
+  Stream<Map<String, bool>> _eventRsvps(String eventId) {
     return _root.child('eventRsvps/$eventId').onValue.map((event) {
       final value = event.snapshot.value;
       if (value is! Map) return <String, bool>{};
@@ -311,7 +321,9 @@ class DataService {
     }
   }
 
-  Stream<List<Map<String, dynamic>>> directory() {
+  Stream<List<Map<String, dynamic>>> directory() => _directory().asBroadcastStream();
+
+  Stream<List<Map<String, dynamic>>> _directory() {
     return _root.child('directory').onValue.map((event) {
       final list = _asList(event.snapshot.value);
       list.sort((a, b) => (a['nickname'] ?? '')
@@ -322,7 +334,9 @@ class DataService {
     });
   }
 
-  Stream<List<Map<String, dynamic>>> myChats(String uid) {
+  Stream<List<Map<String, dynamic>>> myChats(String uid) => _myChats(uid).asBroadcastStream();
+
+  Stream<List<Map<String, dynamic>>> _myChats(String uid) {
     return _root.child('chats').onValue.map((event) {
       final list = _asList(event.snapshot.value).where((chat) {
         final members = chat['members'];
@@ -358,7 +372,9 @@ class DataService {
     }
   }
 
-  Stream<List<Map<String, dynamic>>> chatMessages(String chatId) {
+  Stream<List<Map<String, dynamic>>> chatMessages(String chatId) => _chatMessages(chatId).asBroadcastStream();
+
+  Stream<List<Map<String, dynamic>>> _chatMessages(String chatId) {
     return _root.child('chatMessages/$chatId').onValue.map((event) {
       final list = _asList(event.snapshot.value);
       list.sort((a, b) => ((a['createdAt'] as num?) ?? 0)
@@ -384,9 +400,91 @@ class DataService {
         'lastMessage': text.trim(),
         'lastAt': ServerValue.timestamp,
       });
+      try {
+        final snap = await _root.child('chats/$chatId/members').get();
+        final members = snap.value;
+        if (members is Map) {
+          final others = members.keys
+              .map((e) => e.toString())
+              .where((id) => id != uid)
+              .toList();
+          await _notifyUsers(others, uid, 'Messaggio da $author', text.trim());
+        }
+      } catch (_) {}
       return null;
     } catch (_) {
       return 'Messaggio non inviato. Controlla la connessione.';
     }
+  }
+
+  Stream<List<Map<String, dynamic>>> notifications(String uid) => _notifications(uid).asBroadcastStream();
+
+  Stream<List<Map<String, dynamic>>> _notifications(String uid) {
+    return _root.child('notifications/$uid').onValue.map((event) {
+      final list = _asList(event.snapshot.value);
+      list.sort((a, b) => ((b['createdAt'] as num?) ?? 0)
+          .compareTo((a['createdAt'] as num?) ?? 0));
+      return list;
+    });
+  }
+
+  Future<void> markNotificationsRead(String uid) async {
+    try {
+      final snap = await _root.child('notifications/$uid').get();
+      final value = snap.value;
+      if (value is! Map) return;
+      final updates = <String, Object?>{};
+      value.forEach((k, v) {
+        if (v is Map && v['read'] != true) updates['$k/read'] = true;
+      });
+      if (updates.isNotEmpty) {
+        await _root.child('notifications/$uid').update(updates);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _notifyUsers(
+      List<String> uids, String fromUid, String title, String body) async {
+    for (final id in uids) {
+      try {
+        await _root.child('notifications/$id').push().set({
+          'title': title,
+          'body': body,
+          'fromUid': fromUid,
+          'read': false,
+          'createdAt': ServerValue.timestamp,
+        });
+      } catch (_) {}
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> _directoryOnce() async {
+    try {
+      final snap = await _root.child('directory').get();
+      return _asList(snap.value);
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> _notifyAllExcept(
+      String uid, String title, String body) async {
+    final people = await _directoryOnce();
+    final ids = people
+        .map((e) => (e['id'] ?? '').toString())
+        .where((id) => id.isNotEmpty && id != uid)
+        .toList();
+    await _notifyUsers(ids, uid, title, body);
+  }
+
+  Future<void> _notifyApproversExcept(
+      String uid, String title, String body) async {
+    final people = await _directoryOnce();
+    final ids = people
+        .where((e) => e['role'] == 'admin' || e['role'] == 'approver')
+        .map((e) => (e['id'] ?? '').toString())
+        .where((id) => id.isNotEmpty && id != uid)
+        .toList();
+    await _notifyUsers(ids, uid, title, body);
   }
 }

@@ -1,7 +1,7 @@
 name: g4_app
 description: "G4 — Giochi, amici e idee a Grotte. Aree, idee, tessere, raccolta fondi ed eventi in un'unica app."
 publish_to: "none"
-version: 1.4.1+6
+version: 1.5.0+7
 
 environment:
   sdk: ">=3.4.0 <4.0.0"
