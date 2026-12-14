@@ -321,6 +321,31 @@ class DataService {
     }
   }
 
+  /// Amministratore e approvatori possono leggere i profili:
+  /// mettono in rubrica tutti i soci approvati, anche se non hanno
+  /// ancora aperto la nuova versione dell'app.
+  Future<void> syncDirectoryFromUsers() async {
+    try {
+      final snap = await _root.child('users').get();
+      final users = _asList(snap.value);
+      for (final user in users) {
+        if (user['status'] != 'approved') continue;
+        final id = (user['id'] ?? '').toString();
+        if (id.isEmpty) continue;
+        try {
+          await _root.child('directory/$id').set({
+            'nickname': (user['nickname'] ?? '').toString().isEmpty
+                ? 'Socio G4'
+                : user['nickname'].toString(),
+            'role': (user['role'] ?? 'member').toString(),
+            'avatarColor': (user['avatarColor'] ?? 'violet').toString(),
+            'avatarSymbol': (user['avatarSymbol'] ?? 'pawn').toString(),
+          });
+        } catch (_) {}
+      }
+    } catch (_) {}
+  }
+
   Stream<List<Map<String, dynamic>>> directory() => _directory().asBroadcastStream();
 
   Stream<List<Map<String, dynamic>>> _directory() {
@@ -414,6 +439,60 @@ class DataService {
       return null;
     } catch (_) {
       return 'Messaggio non inviato. Controlla la connessione.';
+    }
+  }
+
+  Future<String?> archiveChat(String chatId, String uid, bool archived) async {
+    try {
+      await _root.child('chats/$chatId/archivedBy/$uid').set(archived ? true : null);
+      return null;
+    } catch (_) {
+      return 'Archiviazione non riuscita.';
+    }
+  }
+
+  Future<String?> deleteChat(String chatId) async {
+    try {
+      await _root.child('chatMessages/$chatId').remove();
+      await _root.child('chats/$chatId').remove();
+      return null;
+    } catch (_) {
+      return 'Eliminazione non riuscita.';
+    }
+  }
+
+  Future<String?> sendChatAttachment({
+    required String chatId,
+    required String type,
+    required String dataBase64,
+    required String author,
+    required String uid,
+  }) async {
+    try {
+      final label = type == 'image' ? 'Foto' : 'Audio';
+      await _root.child('chatMessages/$chatId').push().set({
+        'text': '',
+        'type': type,
+        'data': dataBase64,
+        'author': author,
+        'authorUid': uid,
+        'createdAt': ServerValue.timestamp,
+      });
+      await _root.child('chats/$chatId').update({
+        'lastMessage': label,
+        'lastAt': ServerValue.timestamp,
+      });
+      try {
+        final snap = await _root.child('chats/$chatId/members').get();
+        final members = snap.value;
+        if (members is Map) {
+          final others = members.keys.map((e) => e.toString()).where((id) => id != uid).toList();
+          await _notifyUsers(others, uid, '$label da $author', label);
+        }
+      } catch (_) {}
+      return null;
+    } catch (_) {
+      return 'Allegato non inviato. Controlla connessione e dimensione.';
     }
   }
 

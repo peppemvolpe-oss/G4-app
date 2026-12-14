@@ -64,7 +64,7 @@
       "directory": {
         ".read": "auth != null && (auth.token.email == 'peppevolpe@outlook.com' || auth.token.email == 'g4.grotte@gmail.com' || root.child('g4/users/' + auth.uid + '/status').val() == 'approved')",
         "$uid": {
-          ".write": "auth != null && auth.uid == $uid && (auth.token.email == 'peppevolpe@outlook.com' || auth.token.email == 'g4.grotte@gmail.com' || root.child('g4/users/' + auth.uid + '/status').val() == 'approved')"
+          ".write": "auth != null && ((auth.uid == $uid && (auth.token.email == 'peppevolpe@outlook.com' || auth.token.email == 'g4.grotte@gmail.com' || root.child('g4/users/' + auth.uid + '/status').val() == 'approved')) || auth.token.email == 'peppevolpe@outlook.com' || auth.token.email == 'g4.grotte@gmail.com' || (root.child('g4/users/' + auth.uid + '/status').val() == 'approved' && (root.child('g4/users/' + auth.uid + '/role').val() == 'approver' || root.child('g4/users/' + auth.uid + '/role').val() == 'admin')))"
         }
       },
       "chats": {
@@ -78,7 +78,8 @@
         "$chat": {
           "$msg": {
             ".write": "auth != null && (auth.token.email == 'peppevolpe@outlook.com' || auth.token.email == 'g4.grotte@gmail.com' || root.child('g4/users/' + auth.uid + '/status').val() == 'approved') && root.child('g4/chats/' + $chat + '/members/' + auth.uid).val() == true && (!data.exists() ? newData.child('authorUid').val() == auth.uid : data.child('authorUid').val() == auth.uid)"
-          }
+          },
+          ".write": "auth != null && (auth.token.email == 'peppevolpe@outlook.com' || auth.token.email == 'g4.grotte@gmail.com' || root.child('g4/users/' + auth.uid + '/status').val() == 'approved') && root.child('g4/chats/' + $chat + '/members/' + auth.uid).val() == true && !newData.exists()"
         }
       },
       "notifications": {
