@@ -95,7 +95,7 @@ jobs:
           cp build/app/outputs/flutter-apk/app-release.apk G4.apk
           SIZE=$(stat -c%s G4.apk)
           SHA=$(sha256sum G4.apk | awk '{print $1}')
-          NOTES="La mappa si apre nell app mappe del telefono."
+          NOTES="Sezione soci e amministratori per Peppe."
           if gh release view "v$VERSION" > /dev/null 2>&1; then
             gh release upload "v$VERSION" G4.apk --clobber
           else

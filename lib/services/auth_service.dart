@@ -47,6 +47,9 @@ class AuthService extends ChangeNotifier {
   bool get isPending => _user != null && status == 'pending';
   bool get isRejected => _user != null && status == 'rejected';
   bool get isAdmin => isApproved && role == 'admin';
+  /// Solo Peppe, con il suo account personale, gestisce i ruoli.
+  bool get isPeppeAdmin =>
+      isApproved && email.toLowerCase() == 'peppevolpe@outlook.com';
   bool get canApprove => isApproved && (role == 'admin' || role == 'approver');
 
   String get roleLabel => isAdmin
@@ -247,6 +250,65 @@ class AuthService extends ChangeNotifier {
       return null;
     } catch (_) {
       return 'Non riuscito. Controlla la connessione e riprova.';
+    }
+  }
+
+  /// Tutti i registrati: solo amministratore e approvatori possono
+  /// leggerli dalle regole Firebase.
+  Stream<List<Map<String, dynamic>>> allMembers() =>
+      _allMembers().asBroadcastStream();
+
+  Stream<List<Map<String, dynamic>>> _allMembers() {
+    return _usersRef.onValue.map((event) {
+      final value = event.snapshot.value;
+      if (value is! Map) return <Map<String, dynamic>>[];
+      final list = <Map<String, dynamic>>[];
+      value.forEach((k, v) {
+        if (v is Map) {
+          final item = v.map((kk, vv) => MapEntry(kk.toString(), vv));
+          item['uid'] = k.toString();
+          list.add(item);
+        }
+      });
+      int rank(Map<String, dynamic> m) {
+        if (m['role'] == 'admin') return 0;
+        if (m['role'] == 'approver') return 1;
+        if (m['status'] == 'approved') return 2;
+        if (m['status'] == 'pending') return 3;
+        return 4;
+      }
+      list.sort((a, b) {
+        final r = rank(a).compareTo(rank(b));
+        if (r != 0) return r;
+        return (a['nickname'] ?? a['email'] ?? '')
+            .toString()
+            .toLowerCase()
+            .compareTo((b['nickname'] ?? b['email'] ?? '').toString().toLowerCase());
+      });
+      return list;
+    });
+  }
+
+  /// Cambia ruolo e stato di un socio. Solo l'amministratore.
+  Future<String?> setMemberRole(String targetUid,
+      {required String role, String status = 'approved'}) async {
+    if (!isPeppeAdmin) return 'Solo Peppe può cambiare i ruoli.';
+    if (targetUid == uid) return 'Non puoi cambiare il tuo ruolo.';
+    try {
+      await _usersRef.child(targetUid).update({
+        'role': role,
+        'status': status,
+        'roleChangedBy': email.toLowerCase(),
+        'roleChangedAt': ServerValue.timestamp,
+      });
+      try {
+        await FirebaseDatabase.instance
+            .ref('g4/directory/$targetUid/role')
+            .set(role);
+      } catch (_) {}
+      return null;
+    } catch (_) {
+      return 'Cambio ruolo non riuscito. Controlla la connessione.';
     }
   }
 

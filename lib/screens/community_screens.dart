@@ -748,6 +748,21 @@ class ProfileScreen extends StatelessWidget {
               ),
             ),
           ),
+        if (auth.isPeppeAdmin)
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.admin_panel_settings,
+                  color: G4Colors.violet),
+              title: const Text('Soci e amministratori',
+                  style: TextStyle(fontWeight: FontWeight.w900)),
+              subtitle: const Text(
+                  'Vedi chi è dentro e rendi socio, approvatore o amministratore.'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const MembersScreen()),
+              ),
+            ),
+          ),
         Card(
           child: ListTile(
             leading: const Icon(Icons.mail, color: G4Colors.orange),

@@ -290,3 +290,121 @@ class RequestsScreen extends StatelessWidget {
     );
   }
 }
+
+
+/// Soci e amministratori: visibile solo all'amministratore.
+/// Da qui si promuove o si degrada chi e' gia' dentro l'app.
+class MembersScreen extends StatelessWidget {
+  const MembersScreen({super.key});
+
+  String _roleLabel(Map<String, dynamic> m) {
+    if (m['status'] == 'pending') return 'In attesa';
+    if (m['status'] == 'rejected') return 'Rifiutato';
+    if (m['role'] == 'admin') return 'Amministratore';
+    if (m['role'] == 'approver') return 'Socio approvatore';
+    return 'Socio';
+  }
+
+  Future<void> _setRole(BuildContext context, Map<String, dynamic> m,
+      String role, String label,
+      {String status = 'approved'}) async {
+    final error = await AuthService.instance
+        .setMemberRole(m['uid'].toString(), role: role, status: status);
+    if (!context.mounted) return;
+    showMessage(context,
+        error ?? '${m['nickname'] ?? m['email']} ora è $label.');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final auth = AuthService.instance;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Soci e amministratori')),
+      body: StreamBuilder<List<Map<String, dynamic>>>(
+        stream: auth.allMembers(),
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snapshot.hasError) {
+            return const Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text(
+                    'Non riesco a leggere i soci. Controlla connessione e regole Firebase.'),
+              ),
+            );
+          }
+          final items = snapshot.data ?? [];
+          if (items.isEmpty) {
+            return const Center(child: Text('Nessun registrato.'));
+          }
+          return ListView.builder(
+            padding: const EdgeInsets.all(16),
+            itemCount: items.length,
+            itemBuilder: (context, i) {
+              final m = items[i];
+              final isSelf = m['uid'] == auth.uid;
+              final protected = isSelf ||
+                  AuthService.adminEmails
+                      .contains((m['email'] ?? '').toString().toLowerCase());
+              return Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(children: [
+                        Expanded(
+                          child: Text(
+                              (m['nickname'] ?? 'Senza nome').toString(),
+                              style: const TextStyle(
+                                  fontSize: 18, fontWeight: FontWeight.w900)),
+                        ),
+                        Chip(label: Text(_roleLabel(m))),
+                      ]),
+                      Text((m['email'] ?? '').toString()),
+                      if (!protected) ...[
+                        const SizedBox(height: 12),
+                        Wrap(spacing: 8, runSpacing: 8, children: [
+                          if (m['role'] != 'admin' ||
+                              m['status'] != 'approved')
+                            FilledButton(
+                              onPressed: () => _setRole(
+                                  context, m, 'admin', 'amministratore'),
+                              child: const Text('Rendi amministratore'),
+                            ),
+                          if (m['role'] != 'approver' ||
+                              m['status'] != 'approved')
+                            FilledButton.tonal(
+                              onPressed: () => _setRole(
+                                  context, m, 'approver', 'socio approvatore'),
+                              child: const Text('Rendi approvatore'),
+                            ),
+                          if (m['role'] != 'member' ||
+                              m['status'] != 'approved')
+                            OutlinedButton(
+                              onPressed: () =>
+                                  _setRole(context, m, 'member', 'socio'),
+                              child: const Text('Rendi socio'),
+                            ),
+                          if (m['status'] == 'approved')
+                            OutlinedButton(
+                              onPressed: () => _setRole(
+                                  context, m, 'member', 'fuori dall’app',
+                                  status: 'rejected'),
+                              child: const Text('Revoca accesso'),
+                            ),
+                        ]),
+                      ],
+                    ],
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+}
