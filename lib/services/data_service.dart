@@ -70,7 +70,9 @@ class DataService {
     }
   }
 
-  Stream<List<Map<String, dynamic>>> ideas() async* {
+  Stream<List<Map<String, dynamic>>> ideas() => _ideas().asBroadcastStream();
+
+  Stream<List<Map<String, dynamic>>> _ideas() async* {
     yield await _cached('ideas');
     try {
       await for (final event in _root.child('ideas').onValue) {
@@ -120,7 +122,9 @@ class DataService {
     }
   }
 
-  Stream<List<Map<String, dynamic>>> contributions() async* {
+  Stream<List<Map<String, dynamic>>> contributions() => _contributions().asBroadcastStream();
+
+  Stream<List<Map<String, dynamic>>> _contributions() async* {
     yield await _cached('fund');
     try {
       await for (final event in _root.child('fund').onValue) {
@@ -247,7 +251,9 @@ class DataService {
     }
   }
 
-  Stream<List<Map<String, dynamic>>> events() async* {
+  Stream<List<Map<String, dynamic>>> events() => _events().asBroadcastStream();
+
+  Stream<List<Map<String, dynamic>>> _events() async* {
     yield await _cached('events');
     try {
       await for (final event in _root.child('events').onValue) {
