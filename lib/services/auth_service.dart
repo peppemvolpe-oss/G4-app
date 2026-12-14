@@ -312,6 +312,28 @@ class AuthService extends ChangeNotifier {
     }
   }
 
+  /// Elimina definitivamente il profilo dall'app. Solo Peppe.
+  /// L'account di accesso Firebase resta, ma senza profilo rientra
+  /// come nuova richiesta in attesa se accede di nuovo.
+  Future<String?> deleteMember(String targetUid) async {
+    if (!isPeppeAdmin) return 'Solo Peppe può eliminare i soci.';
+    if (targetUid == uid) return 'Non puoi eliminare te stesso.';
+    try {
+      await _usersRef.child(targetUid).remove();
+      try {
+        await FirebaseDatabase.instance.ref('g4/directory/$targetUid').remove();
+      } catch (_) {}
+      try {
+        await FirebaseDatabase.instance
+            .ref('g4/notifications/$targetUid')
+            .remove();
+      } catch (_) {}
+      return null;
+    } catch (_) {
+      return 'Eliminazione non riuscita. Controlla la connessione.';
+    }
+  }
+
   Future<void> logout() async {
     try {
       await FirebaseAuth.instance.signOut();

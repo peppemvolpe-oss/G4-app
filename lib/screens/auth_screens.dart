@@ -294,8 +294,14 @@ class RequestsScreen extends StatelessWidget {
 
 /// Soci e amministratori: visibile solo all'amministratore.
 /// Da qui si promuove o si degrada chi e' gia' dentro l'app.
-class MembersScreen extends StatelessWidget {
+class MembersScreen extends StatefulWidget {
   const MembersScreen({super.key});
+  @override
+  State<MembersScreen> createState() => _MembersScreenState();
+}
+
+class _MembersScreenState extends State<MembersScreen> {
+  bool _showRemoved = false;
 
   String _roleLabel(Map<String, dynamic> m) {
     if (m['status'] == 'pending') return 'In attesa';
@@ -313,6 +319,31 @@ class MembersScreen extends StatelessWidget {
     if (!context.mounted) return;
     showMessage(context,
         error ?? '${m['nickname'] ?? m['email']} ora è $label.');
+  }
+
+  Future<void> _delete(
+      BuildContext context, Map<String, dynamic> m) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Eliminare definitivamente?'),
+        content: Text(
+            '${m['nickname'] ?? m['email']} sparirà dall’elenco soci. Se accede di nuovo, dovrà richiedere l’accesso da capo.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Annulla')),
+          FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Elimina')),
+        ],
+      ),
+    );
+    if (ok != true || !context.mounted) return;
+    final error =
+        await AuthService.instance.deleteMember(m['uid'].toString());
+    if (!context.mounted) return;
+    showMessage(context, error ?? 'Account eliminato dall’app.');
   }
 
   @override
@@ -335,11 +366,22 @@ class MembersScreen extends StatelessWidget {
               ),
             );
           }
-          final items = snapshot.data ?? [];
-          if (items.isEmpty) {
-            return const Center(child: Text('Nessun registrato.'));
-          }
-          return ListView.builder(
+          final all = snapshot.data ?? [];
+          final items = all
+              .where((m) => _showRemoved || m['status'] != 'rejected')
+              .toList();
+          return Column(children: [
+            SwitchListTile(
+              title: const Text('Mostra rimossi'),
+              subtitle: const Text(
+                  'Gli account revocati restano nascosti finché non li elimini.'),
+              value: _showRemoved,
+              onChanged: (v) => setState(() => _showRemoved = v),
+            ),
+            Expanded(
+              child: items.isEmpty
+                  ? const Center(child: Text('Nessun registrato.'))
+                  : ListView.builder(
             padding: const EdgeInsets.all(16),
             itemCount: items.length,
             itemBuilder: (context, i) {
@@ -395,6 +437,13 @@ class MembersScreen extends StatelessWidget {
                                   status: 'rejected'),
                               child: const Text('Revoca accesso'),
                             ),
+                          OutlinedButton.icon(
+                            onPressed: () => _delete(context, m),
+                            icon: const Icon(Icons.delete_forever,
+                                color: Colors.red),
+                            label: const Text('Elimina definitivamente',
+                                style: TextStyle(color: Colors.red)),
+                          ),
                         ]),
                       ],
                     ],
@@ -402,7 +451,9 @@ class MembersScreen extends StatelessWidget {
                 ),
               );
             },
-          );
+                  ),
+            ),
+          ]);
         },
       ),
     );
