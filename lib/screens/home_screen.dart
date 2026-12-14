@@ -124,8 +124,7 @@ class _MapCard extends StatelessWidget {
                 ),
                 const SizedBox(width: 10),
                 FilledButton(
-                  onPressed: () => openLink(context,
-                      'https://www.openstreetmap.org/search?query=Grotte%2C%20Agrigento'),
+                  onPressed: () => openNativeMap(context),
                   child: const Text('Apri mappa'),
                 ),
               ],
